@@ -1,0 +1,326 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email' in request.auth.token &&
+         'email_verified' in request.auth.token &&
+         request.auth.token.email == 'leomessimuj@gmail.com' &&
+         request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTelegramLink(link) {
+      return link is string &&
+             link.size() >= 14 &&
+             link.size() <= 160 &&
+             link.matches('^https://t\\.me/[A-Za-z0-9_+\\-]{4,128}$');
+    }
+
+    function isValidStringList(items, maxItems) {
+      return items is list &&
+             items.size() <= maxItems &&
+             (items.size() == 0 || (items[0] is string && items[0].size() <= 64));
+    }
+
+    function isValidGroupStatus(status) {
+      return status in ['pending', 'approved', 'rejected'];
+    }
+
+    function isValidEntityType(entityType) {
+      return entityType in ['GROUP', 'CHANNEL'];
+    }
+
+    function isValidTheme(theme) {
+      return theme in ['SYSTEM', 'DARK', 'LIGHT'];
+    }
+
+    function isValidReportReason(reason) {
+      return reason in ['SPAM', 'SCAM', 'SUSPICIOUS_LINK', 'INAPPROPRIATE', 'BROKEN_LINK', 'OTHER'];
+    }
+
+    function isValidReportStatus(status) {
+      return status in ['open', 'resolved', 'dismissed'];
+    }
+
+    function isValidTelegramGroup(data) {
+      return data.name is string && data.name.size() >= 3 && data.name.size() <= 80 &&
+             data.description is string && data.description.size() >= 10 && data.description.size() <= 600 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 32 &&
+             data.country is string && data.country.size() >= 2 && data.country.size() <= 16 &&
+             data.language is string && data.language.size() >= 2 && data.language.size() <= 16 &&
+             isValidTelegramLink(data.telegramLink) &&
+             data.username is string && data.username.size() >= 3 && data.username.size() <= 128 &&
+             isValidStringList(data.keywords, 10) &&
+             isValidEntityType(data.entityType) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80 &&
+             isValidGroupStatus(data.status) &&
+             (!('moderationNote' in data) || (data.moderationNote is string && data.moderationNote.size() <= 300)) &&
+             data.riskScore is int && data.riskScore >= 0 && data.riskScore <= 100 &&
+             isValidStringList(data.riskFlags, 10) &&
+             data.visitsCount is int && data.visitsCount >= 0 &&
+             data.reportsCount is int && data.reportsCount >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             isValidTheme(data.preferredTheme) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFavoriteGroup(data) {
+      return isValidId(data.groupId) &&
+             data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 80 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 32 &&
+             data.country is string && data.country.size() >= 2 && data.country.size() <= 16 &&
+             isValidTelegramLink(data.telegramLink) &&
+             isValidEntityType(data.entityType) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSearchHistoryEntry(data) {
+      return data.query is string && data.query.size() <= 120 &&
+             data.category is string && data.category.size() <= 32 &&
+             data.country is string && data.country.size() <= 16 &&
+             data.language is string && data.language.size() <= 16 &&
+             data.resultCount is int && data.resultCount >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidGroupReport(data) {
+      return isValidId(data.groupId) &&
+             data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 80 &&
+             data.reporterId is string && data.reporterId.size() >= 1 && data.reporterId.size() <= 128 &&
+             isValidReportReason(data.reason) &&
+             data.details is string && data.details.size() <= 400 &&
+             isValidReportStatus(data.status) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- 1. TELEGRAM GROUPS DIRECTORY ---
+    match /telegram_groups/{groupId} {
+      // Single-doc get: approved entries are visible to signed-in users; owners see own submissions; admins see all
+      allow get: if isSignedIn() && isValidId(groupId) && (
+        existing().status == 'approved' ||
+        existing().ownerId == request.auth.uid ||
+        isAdmin()
+      );
+
+      // List queries: strictly enforced at rule layer (client must query matching filters)
+      allow list: if isSignedIn() && (
+        resource.data.status == 'approved' ||
+        resource.data.ownerId == request.auth.uid ||
+        isAdmin()
+      );
+
+      // Create: authenticated user creates pending submission (or admin may create approved directly)
+      allow create: if isSignedIn() &&
+                       isValidId(groupId) &&
+                       isValidTelegramGroup(incoming()) &&
+                       incoming().keys().hasAll([
+                         'name', 'description', 'category', 'country', 'language',
+                         'telegramLink', 'username', 'keywords', 'entityType',
+                         'ownerId', 'ownerName', 'status', 'riskScore', 'riskFlags',
+                         'visitsCount', 'reportsCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'name', 'description', 'category', 'country', 'language',
+                         'telegramLink', 'username', 'keywords', 'entityType',
+                         'ownerId', 'ownerName', 'status', 'moderationNote',
+                         'riskScore', 'riskFlags', 'visitsCount', 'reportsCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().visitsCount == 0 &&
+                       incoming().reportsCount == 0 &&
+                       (incoming().status == 'pending' || (incoming().status == 'approved' && isAdmin()));
+
+      // Update: action-based update pattern starting with isValidTelegramGroup
+      allow update: if isSignedIn() && isValidId(groupId) && isValidTelegramGroup(incoming()) && (
+        // Action 1: Admin moderation/edit (immutable ownerId & createdAt)
+        (isAdmin() &&
+         incoming().ownerId == existing().ownerId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'name', 'description', 'category', 'country', 'language',
+           'telegramLink', 'username', 'keywords', 'entityType',
+           'status', 'moderationNote', 'riskScore', 'riskFlags',
+           'visitsCount', 'reportsCount', 'updatedAt'
+         ])) ||
+
+        // Action 2: Owner edits own entry (resets status to pending for re-moderation)
+        (existing().ownerId == request.auth.uid &&
+         incoming().ownerId == existing().ownerId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().visitsCount == existing().visitsCount &&
+         incoming().reportsCount == existing().reportsCount &&
+         incoming().status == 'pending' &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'name', 'description', 'category', 'country', 'language',
+           'telegramLink', 'username', 'keywords', 'entityType',
+           'status', 'riskScore', 'riskFlags', 'updatedAt'
+         ])) ||
+
+        // Action 3: Increment visits counter by exactly +1 on approved group
+        (existing().status == 'approved' &&
+         incoming().visitsCount == existing().visitsCount + 1 &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['visitsCount', 'updatedAt'])) ||
+
+        // Action 4: Atomic +1 report counter paired with unique report doc {groupId}_{uid}
+        (existing().status == 'approved' &&
+         incoming().reportsCount == existing().reportsCount + 1 &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['reportsCount', 'updatedAt']) &&
+         existsAfter(/databases/$(database)/documents/reports/$(groupId + '_' + request.auth.uid)))
+      );
+
+      // Delete: owner or admin can remove an entry
+      allow delete: if isSignedIn() && isValidId(groupId) && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // --- 2. PRIVATE USER PROFILES (PII ISOLATED) ---
+    match /users/{userId}/profile/{docId} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(docId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'email', 'preferredTheme', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'photoUrl', 'preferredTheme', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(docId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'photoUrl', 'preferredTheme', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId);
+    }
+
+    // --- 3. USER FAVORITES SUBCOLLECTION ---
+    match /users/{userId}/favorites/{groupId} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(groupId) &&
+                       isValidFavoriteGroup(incoming()) &&
+                       incoming().groupId == groupId &&
+                       incoming().keys().hasAll([
+                         'groupId', 'groupName', 'category', 'country', 'telegramLink', 'entityType', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'groupId', 'groupName', 'category', 'country', 'telegramLink', 'entityType', 'createdAt'
+                       ]);
+
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(groupId);
+    }
+
+    // --- 4. USER SEARCH HISTORY SUBCOLLECTION ---
+    match /users/{userId}/search_history/{historyId} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(historyId) &&
+                       isValidSearchHistoryEntry(incoming()) &&
+                       incoming().keys().hasAll([
+                         'query', 'category', 'country', 'language', 'resultCount', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'query', 'category', 'country', 'language', 'resultCount', 'createdAt'
+                       ]);
+
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(historyId);
+    }
+
+    // --- 5. REPORTS COLLECTION (ONE REPORT PER USER PER GROUP) ---
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (
+        isAdmin() || existing().reporterId == request.auth.uid
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() || resource.data.reporterId == request.auth.uid
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidGroupReport(incoming()) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       reportId == incoming().groupId + '_' + request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'groupId', 'groupName', 'reporterId', 'reason', 'details', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'groupId', 'groupName', 'reporterId', 'reason', 'details', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       exists(/databases/$(database)/documents/telegram_groups/$(incoming().groupId));
+
+      allow update: if isAdmin() &&
+                       isValidId(reportId) &&
+                       isValidGroupReport(incoming()) &&
+                       incoming().groupId == existing().groupId &&
+                       incoming().reporterId == existing().reporterId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(reportId) && (
+        isAdmin() || existing().reporterId == request.auth.uid
+      );
+    }
+
+    // --- 6. SERVER-MANAGED ADMINS ROSTER ---
+    match /admins/{adminId} {
+      allow get: if isOwner(adminId);
+      allow list, create, update, delete: if false;
+    }
+  }
+}

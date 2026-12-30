@@ -1,0 +1,6 @@
+{
+  "name": "Telegram Finder Pro",
+  "description": "Directorio internacional seguro para descubrir, buscar, publicar y moderar grupos y canales públicos de Telegram en todo el mundo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

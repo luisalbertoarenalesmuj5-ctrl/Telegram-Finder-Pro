@@ -1,0 +1,303 @@
+{
+  "entities": {
+    "TelegramGroup": {
+      "title": "TelegramGroup",
+      "description": "Public Telegram group or channel entry submitted by users or admins and moderated before appearing in the public directory.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Public display name (3-80 characters)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Detailed description of the community (10-600 characters)."
+        },
+        "category": {
+          "type": "string",
+          "description": "Category ID such as tech_ai, programming, sports, entertainment, gaming, education, business, news, social, crypto, music, travel, health, other."
+        },
+        "country": {
+          "type": "string",
+          "description": "Country code (e.g. GT, SV, HN, MX, ES, US, AR, CO, CL, PE, GLOBAL)."
+        },
+        "language": {
+          "type": "string",
+          "description": "Language code (es, en, pt, fr, de, it, ja, other)."
+        },
+        "telegramLink": {
+          "type": "string",
+          "description": "Validated https://t.me/ link."
+        },
+        "username": {
+          "type": "string",
+          "description": "Normalized Telegram handle or invite identifier."
+        },
+        "keywords": {
+          "type": "array",
+          "description": "Up to 10 normalized search keywords."
+        },
+        "entityType": {
+          "type": "string",
+          "enum": ["GROUP", "CHANNEL"],
+          "description": "Whether this entry is a Telegram group or channel."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the submitter."
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Public display name of the submitter (no email/PII)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Moderation status."
+        },
+        "moderationNote": {
+          "type": "string",
+          "description": "Optional moderator note when rejecting or reviewing."
+        },
+        "riskScore": {
+          "type": "integer",
+          "description": "Automated anti-spam and link risk score (0-100)."
+        },
+        "riskFlags": {
+          "type": "array",
+          "description": "Up to 10 automated security warning flags."
+        },
+        "visitsCount": {
+          "type": "integer",
+          "description": "Total number of times users opened this entry in Telegram."
+        },
+        "reportsCount": {
+          "type": "integer",
+          "description": "Total number of unique abuse reports received."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "category",
+        "country",
+        "language",
+        "telegramLink",
+        "username",
+        "keywords",
+        "entityType",
+        "ownerId",
+        "ownerName",
+        "status",
+        "riskScore",
+        "riskFlags",
+        "visitsCount",
+        "reportsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile isolating PII such as email.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name from Google account."
+        },
+        "email": {
+          "type": "string",
+          "description": "Private Google account email."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile avatar URL."
+        },
+        "preferredTheme": {
+          "type": "string",
+          "enum": ["SYSTEM", "DARK", "LIGHT"],
+          "description": "Preferred app theme mode."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": ["userId", "displayName", "email", "preferredTheme", "createdAt", "updatedAt"]
+    },
+    "FavoriteGroup": {
+      "title": "FavoriteGroup",
+      "description": "Per-user bookmarked Telegram group snapshot.",
+      "type": "object",
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "description": "ID of the bookmarked TelegramGroup document."
+        },
+        "groupName": {
+          "type": "string",
+          "description": "Cached display name."
+        },
+        "category": {
+          "type": "string",
+          "description": "Cached category ID."
+        },
+        "country": {
+          "type": "string",
+          "description": "Cached country code."
+        },
+        "telegramLink": {
+          "type": "string",
+          "description": "Validated https://t.me/ link."
+        },
+        "entityType": {
+          "type": "string",
+          "enum": ["GROUP", "CHANNEL"],
+          "description": "Group or channel."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when bookmarked."
+        }
+      },
+      "required": ["groupId", "groupName", "category", "country", "telegramLink", "entityType", "createdAt"]
+    },
+    "SearchHistoryEntry": {
+      "title": "SearchHistoryEntry",
+      "description": "Per-user recent search query history.",
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Search text."
+        },
+        "category": {
+          "type": "string",
+          "description": "Selected category filter."
+        },
+        "country": {
+          "type": "string",
+          "description": "Selected country filter."
+        },
+        "language": {
+          "type": "string",
+          "description": "Selected language filter."
+        },
+        "resultCount": {
+          "type": "integer",
+          "description": "Number of matching results."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when searched."
+        }
+      },
+      "required": ["query", "category", "country", "language", "resultCount", "createdAt"]
+    },
+    "GroupReport": {
+      "title": "GroupReport",
+      "description": "Abuse/spam report submitted by an authenticated user against a group.",
+      "type": "object",
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "description": "Target TelegramGroup ID."
+        },
+        "groupName": {
+          "type": "string",
+          "description": "Target group name at report time."
+        },
+        "reporterId": {
+          "type": "string",
+          "description": "Reporter Firebase Auth UID."
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["SPAM", "SCAM", "SUSPICIOUS_LINK", "INAPPROPRIATE", "BROKEN_LINK", "OTHER"],
+          "description": "Report category."
+        },
+        "details": {
+          "type": "string",
+          "description": "Optional reporter notes (0-400 chars)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved", "dismissed"],
+          "description": "Report moderation status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when reported."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["groupId", "groupName", "reporterId", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed administrator designation document.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "description": "Admin role label."
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/telegram_groups/{groupId}": {
+      "schema": { "$ref": "#/entities/TelegramGroup" },
+      "description": "Publicly discoverable approved Telegram groups/channels plus owner-scoped pending/rejected entries and admin moderation queue."
+    },
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated user profile isolating email PII."
+    },
+    "/users/{userId}/favorites/{groupId}": {
+      "schema": { "$ref": "#/entities/FavoriteGroup" },
+      "description": "User's favorite Telegram groups and channels."
+    },
+    "/users/{userId}/search_history/{historyId}": {
+      "schema": { "$ref": "#/entities/SearchHistoryEntry" },
+      "description": "User's recent searches and filters."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/GroupReport" },
+      "description": "Unique spam/abuse reports keyed as {groupId}_{reporterId}."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read-only admin role check table managed externally."
+    }
+  }
+}

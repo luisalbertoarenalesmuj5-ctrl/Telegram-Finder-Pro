@@ -1,0 +1,77 @@
+<resources>
+    <string name="app_name">Telegram Finder Pro</string>
+
+    <!-- Navigation -->
+    <string name="nav_discover">Explorar</string>
+    <string name="nav_favorites">Favoritos</string>
+    <string name="nav_publish">Publicar</string>
+    <string name="nav_admin">Moderar</string>
+    <string name="nav_profile">Perfil</string>
+
+    <!-- Auth -->
+    <string name="auth_title">Telegram Finder Pro</string>
+    <string name="auth_subtitle">Directorio internacional inteligente y verificado para descubrir, compartir y moderar grupos y canales públicos de Telegram.</string>
+    <string name="auth_sign_in_google">Continuar con Google</string>
+    <string name="auth_feature_verified">Enlaces t.me verificados y protección anti-spam</string>
+    <string name="auth_feature_global">Búsqueda instantánea por país, idioma y categoría</string>
+    <string name="auth_feature_cloud">Favoritos, historial y moderación en tiempo real</string>
+
+    <!-- Common Actions -->
+    <string name="action_open_telegram">Abrir en Telegram</string>
+    <string name="action_share">Compartir</string>
+    <string name="action_favorite">Favorito</string>
+    <string name="action_report">Reportar</string>
+    <string name="action_edit">Editar</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="action_approve">Aprobar</string>
+    <string name="action_reject">Rechazar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_close">Cerrar</string>
+    <string name="action_retry">Reintentar</string>
+    <string name="action_clear">Limpiar</string>
+    <string name="action_filters">Filtros</string>
+    <string name="action_sign_out">Cerrar sesión</string>
+
+    <!-- Discover -->
+    <string name="discover_hero_badge">DIRECTORIO GLOBAL</string>
+    <string name="discover_hero_title">Descubre comunidades reales</string>
+    <string name="discover_hero_desc">Resultados en vivo desde registros verificados y moderados. Sin grupos simulados.</string>
+    <string name="discover_search_hint">Buscar por nombre, tema, @usuario o palabra clave...</string>
+    <string name="discover_recommended">Recomendados para ti</string>
+    <string name="discover_directory_title">Directorio público</string>
+    <string name="discover_empty_title">Directorio listo para crecer</string>
+    <string name="discover_empty_desc">Aún no hay grupos aprobados que coincidan con tu búsqueda. Publica un grupo real o ajusta los filtros.</string>
+
+    <!-- Favorites -->
+    <string name="favorites_title">Favoritos e historial</string>
+    <string name="favorites_empty_title">Sin favoritos aún</string>
+    <string name="favorites_empty_desc">Guarda tus grupos y canales públicos preferidos para abrirlos al instante desde cualquier dispositivo.</string>
+    <string name="history_title">Historial de búsquedas</string>
+    <string name="history_empty">Tus búsquedas recientes aparecerán aquí para repetirlas con un toque.</string>
+
+    <!-- Publish -->
+    <string name="publish_title">Publicar comunidad</string>
+    <string name="publish_subtitle">Todo registro pasa por validación de enlace Telegram y análisis anti-spam antes de aparecer en el directorio.</string>
+    <string name="publish_my_submissions">Mis publicaciones</string>
+    <string name="publish_submit_button">Enviar para revisión</string>
+    <string name="publish_admin_direct_button">Publicar y aprobar ahora</string>
+
+    <!-- Admin -->
+    <string name="admin_title">Panel de moderación</string>
+    <string name="admin_pending_tab">Pendientes</string>
+    <string name="admin_reports_tab">Reportes</string>
+    <string name="admin_all_tab">Todos</string>
+    <string name="admin_quick_official">Registrar @telegram oficial</string>
+
+    <!-- Profile -->
+    <string name="profile_title">Cuenta y seguridad</string>
+    <string name="profile_theme_title">Apariencia visual</string>
+    <string name="profile_security_title">Escudo de seguridad</string>
+
+    <!-- Content descriptions -->
+    <string name="cd_hero_banner">Red global futurista de comunidades Telegram</string>
+    <string name="cd_auth_globe">Globo digital representando el directorio global</string>
+    <string name="cd_clear_search">Limpiar búsqueda</string>
+    <string name="cd_open_filters">Abrir filtros avanzados</string>
+</resources>
