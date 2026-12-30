@@ -17,11 +17,16 @@ import com.example.data.model.SearchHistoryEntry
 import com.example.data.model.SortOption
 import com.example.data.model.TelegramGroup
 import com.example.data.model.UiState
+import com.example.domain.LiveSearchState
+import com.example.domain.LiveTelegramResult
 import com.example.domain.SearchEngine
+import com.example.domain.SecurityValidator
+import com.example.domain.TelegramLiveSearchService
 import com.example.ui.theme.ThemePreference
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,6 +50,7 @@ class TelegramFinderViewModel(
     val currentUserName: String,
     val currentUserEmail: String,
     val currentUserPhotoUrl: String?,
+    private val liveSearchService: TelegramLiveSearchService = TelegramLiveSearchService(),
 ) : ViewModel() {
 
     private val _isAdmin = MutableStateFlow(false)
@@ -53,6 +59,9 @@ class TelegramFinderViewModel(
     private val _filters = MutableStateFlow(SearchFilters())
     val filters: StateFlow<SearchFilters> = _filters.asStateFlow()
 
+    private val _liveSearchState = MutableStateFlow<LiveSearchState>(LiveSearchState.Idle)
+    val liveSearchState: StateFlow<LiveSearchState> = _liveSearchState.asStateFlow()
+
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
@@ -60,6 +69,7 @@ class TelegramFinderViewModel(
     val messages = _messages.asSharedFlow()
 
     private var lastSubmissionTimeMs = 0L
+    private var liveSearchJob: Job? = null
 
     val themePreference: StateFlow<ThemePreference> = themePreferences.themePreference
         .stateIn(
@@ -222,6 +232,122 @@ class TelegramFinderViewModel(
         val count = filteredGroups.value.size
         viewModelScope.launch {
             repository.recordSearchHistory(current, count)
+        }
+    }
+
+    fun searchLiveTelegram(queryOverride: String? = null) {
+        val rawQuery = (queryOverride ?: _filters.value.query).trim()
+        if (rawQuery.length < 2) {
+            emitMessage("Escribe al menos 2 caracteres (o @usuario) para buscar en Telegram.")
+            return
+        }
+        if (queryOverride != null && queryOverride != _filters.value.query) {
+            _filters.update { it.copy(query = queryOverride) }
+        }
+        liveSearchJob?.cancel()
+        liveSearchJob = viewModelScope.launch {
+            _liveSearchState.value = LiveSearchState.Loading(rawQuery)
+            try {
+                val response = liveSearchService.searchRealGroups(rawQuery)
+                _liveSearchState.value = LiveSearchState.Success(response)
+                repository.recordSearchHistory(
+                    _filters.value.copy(query = rawQuery),
+                    response.results.size + filteredGroups.value.size,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _liveSearchState.value = LiveSearchState.Error(
+                    query = rawQuery,
+                    message = "No se pudo completar la búsqueda en Telegram en vivo. Verifica tu conexión.",
+                )
+            }
+        }
+    }
+
+    fun clearLiveSearch() {
+        liveSearchJob?.cancel()
+        _liveSearchState.value = LiveSearchState.Idle
+    }
+
+    fun verifyLiveLink(
+        rawLink: String,
+        onResult: (LiveTelegramResult?, String?) -> Unit,
+    ) {
+        val parsed = SecurityValidator.parseAndValidateTelegramLink(rawLink)
+        if (parsed.isFailure) {
+            onResult(null, parsed.exceptionOrNull()?.message ?: "Enlace inválido.")
+            return
+        }
+        val info = parsed.getOrThrow()
+        if (info.isInviteLink) {
+            onResult(null, "Los enlaces privados de invitación (+) no muestran vista previa pública en t.me.")
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            try {
+                val verified = liveSearchService.fetchAndVerifyTelegramHandle(info.username)
+                if (verified != null) {
+                    emitMessage("Verificado en vivo: ${verified.title} (${verified.memberLabel}).")
+                    onResult(verified, null)
+                } else {
+                    onResult(null, "No se encontró un grupo o canal público activo para @${info.username}.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                onResult(null, "No se pudo contactar t.me en este momento.")
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    fun saveLiveResultToDirectory(result: LiveTelegramResult) {
+        val existingApproved = (approvedGroupsState.value as? UiState.Success)?.data.orEmpty()
+        if (existingApproved.any { it.username.equals(result.username, ignoreCase = true) }) {
+            emitMessage("@${result.username} ya está en el directorio.")
+            return
+        }
+        val guessedCategory = _filters.value.category.takeIf { it != "ALL" } ?: "social"
+        val guessedCountry = _filters.value.country.takeIf { it != "ALL" } ?: "GLOBAL"
+        val guessedLang = _filters.value.language.takeIf { it != "ALL" } ?: "es"
+        val keywords = SecurityValidator.parseKeywords("${_filters.value.query}, ${result.username}, telegram")
+
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.submitGroup(
+                name = result.title.take(80),
+                description = result.description.let {
+                    if (it.length >= 10) it.take(600) else "${result.entityType.label} público verificado en Telegram (@${result.username})."
+                },
+                category = guessedCategory,
+                country = guessedCountry,
+                language = guessedLang,
+                rawLink = result.telegramLink,
+                keywordsRaw = keywords.joinToString(", "),
+                entityType = result.entityType,
+                ownerName = currentUserName,
+                approveImmediately = _isAdmin.value,
+                isAdmin = _isAdmin.value,
+            )
+            _isBusy.value = false
+            res.onSuccess { status ->
+                val msg = if (status == GroupStatus.APPROVED) {
+                    "@${result.username} guardado y aprobado en el directorio."
+                } else {
+                    "@${result.username} enviado a revisión para el directorio."
+                }
+                emitMessage(msg)
+            }.onFailure { err ->
+                val msg = if (err is IllegalArgumentException) {
+                    err.message ?: "No se pudo guardar la comunidad."
+                } else {
+                    friendlyFirestoreMessage(err, "No se pudo guardar en el directorio.")
+                }
+                emitMessage(msg)
+            }
         }
     }
 

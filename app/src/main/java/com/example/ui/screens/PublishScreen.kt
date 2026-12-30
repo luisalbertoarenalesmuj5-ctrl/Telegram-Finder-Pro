@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -61,6 +63,7 @@ import com.example.data.model.DirectoryCatalog
 import com.example.data.model.EntityType
 import com.example.data.model.TelegramGroup
 import com.example.data.model.UiState
+import com.example.domain.LiveTelegramResult
 import com.example.domain.SecurityValidator
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorRetryBanner
@@ -88,6 +91,7 @@ fun PublishScreen(
     ) -> Unit,
     onEditGroup: (TelegramGroup) -> Unit,
     onDeleteGroup: (TelegramGroup) -> Unit,
+    onVerifyLiveLink: (String, (LiveTelegramResult?, String?) -> Unit) -> Unit,
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
 
@@ -225,6 +229,40 @@ fun PublishScreen(
                                     .fillMaxWidth()
                                     .testTag("publish_link_input"),
                             )
+
+                            if (analysis.isLinkValid && analysis.normalizedLink?.isInviteLink == false) {
+                                var verifyError by remember(rawLink) { mutableStateOf<String?>(null) }
+                                OutlinedButton(
+                                    onClick = {
+                                        verifyError = null
+                                        onVerifyLiveLink(rawLink) { live, err ->
+                                            if (live != null) {
+                                                name = live.title.take(80)
+                                                description = live.description.take(600)
+                                                entityType = live.entityType
+                                            } else {
+                                                verifyError = err
+                                            }
+                                        }
+                                    },
+                                    enabled = !isBusy,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("verify_live_link_button"),
+                                ) {
+                                    Icon(Icons.Rounded.TravelExplore, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Verificar y autocompletar desde t.me")
+                                }
+                                if (verifyError != null) {
+                                    Text(
+                                        text = verifyError.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = sem.caution,
+                                    )
+                                }
+                            }
 
                             OutlinedTextField(
                                 value = description,

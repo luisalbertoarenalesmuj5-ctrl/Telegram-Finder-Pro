@@ -31,14 +31,17 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -67,9 +70,12 @@ import com.example.data.model.SearchHistoryEntry
 import com.example.data.model.SortOption
 import com.example.data.model.TelegramGroup
 import com.example.data.model.UiState
+import com.example.domain.LiveSearchState
+import com.example.domain.LiveTelegramResult
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ErrorRetryBanner
 import com.example.ui.components.GroupCard
+import com.example.ui.components.LiveTelegramResultCard
 import com.example.ui.components.RecommendedGroupCard
 
 @Composable
@@ -80,8 +86,16 @@ fun DiscoverScreen(
     recentHistory: List<SearchHistoryEntry>,
     favoriteIds: Set<String>,
     filters: SearchFilters,
+    liveSearchState: LiveSearchState,
+    isBusy: Boolean,
     onQueryChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
+    onSearchLiveTelegram: () -> Unit,
+    onClearLiveSearch: () -> Unit,
+    onOpenLiveTelegram: (LiveTelegramResult) -> Unit,
+    onSaveLiveResult: (LiveTelegramResult) -> Unit,
+    onShareLiveResult: (LiveTelegramResult) -> Unit,
+    onOpenWebFallback: (String) -> Unit,
     onCategoryChange: (String) -> Unit,
     onCountryChange: (String) -> Unit,
     onSortChange: (SortOption) -> Unit,
@@ -238,6 +252,7 @@ fun DiscoverScreen(
                             onSearch = {
                                 focusManager.clearFocus()
                                 onSearchSubmit()
+                                onSearchLiveTelegram()
                             }
                         ),
                         modifier = Modifier
@@ -286,6 +301,181 @@ fun DiscoverScreen(
                                     },
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            // Live Telegram Search CTA Button
+            item(key = "live_search_cta") {
+                AnimatedVisibility(visible = filters.query.trim().length >= 2) {
+                    Button(
+                        onClick = {
+                            focusManager.clearFocus()
+                            onSearchLiveTelegram()
+                        },
+                        enabled = liveSearchState !is LiveSearchState.Loading,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("search_live_telegram_button"),
+                    ) {
+                        if (liveSearchState is LiveSearchState.Loading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Buscando grupos reales en t.me...")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.TravelExplore,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Buscar \"${filters.query.trim()}\" en Telegram en vivo",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Live Verified Telegram Results Section
+            when (liveSearchState) {
+                is LiveSearchState.Idle -> {}
+                is LiveSearchState.Loading -> {
+                    item(key = "live_loading_card") {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                                Column {
+                                    Text(
+                                        text = "Consultando Telegram (t.me) en vivo",
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    Text(
+                                        text = "Verificando grupos y canales reales para \"${liveSearchState.query}\"...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                is LiveSearchState.Error -> {
+                    item(key = "live_error") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ErrorRetryBanner(
+                                message = liveSearchState.message,
+                                onRetry = onSearchLiveTelegram,
+                            )
+                            OutlinedButton(
+                                onClick = { onOpenWebFallback(liveSearchState.query) },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Buscar site:t.me en el navegador")
+                            }
+                        }
+                    }
+                }
+                is LiveSearchState.Success -> {
+                    val response = liveSearchState.response
+                    item(key = "live_header") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.TravelExplore,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    text = "Telegram en vivo (${response.results.size})",
+                                    style = MaterialTheme.typography.titleLarge,
+                                )
+                            }
+                            TextButton(
+                                onClick = onClearLiveSearch,
+                                modifier = Modifier.testTag("clear_live_results_button"),
+                            ) {
+                                Text("Ocultar")
+                            }
+                        }
+                    }
+
+                    if (response.results.isEmpty()) {
+                        item(key = "live_empty") {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(
+                                        text = response.errorMessage
+                                            ?: "No se encontraron grupos públicos activos en t.me para \"${response.query}\".",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = "Tip: prueba con una palabra más simple o escribe un @usuario directo (ejemplo: @telegram o @TelegramES).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    OutlinedButton(
+                                        onClick = { onOpenWebFallback(response.query) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Buscar site:t.me en el navegador")
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        val approvedUsernames = (approvedState as? UiState.Success)?.data
+                            ?.map { it.username.lowercase() }?.toSet().orEmpty()
+                        items(response.results, key = { "live_${it.username}" }) { result ->
+                            LiveTelegramResultCard(
+                                result = result,
+                                alreadyInDirectory = result.username.lowercase() in approvedUsernames,
+                                isBusy = isBusy,
+                                onOpenTelegram = { onOpenLiveTelegram(result) },
+                                onSaveToDirectory = { onSaveLiveResult(result) },
+                                onShare = { onShareLiveResult(result) },
+                            )
                         }
                     }
                 }

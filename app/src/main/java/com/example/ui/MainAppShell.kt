@@ -66,6 +66,8 @@ import com.example.ui.components.FilterModalSheet
 import com.example.ui.components.GroupDetailSheet
 import com.example.ui.components.ReportGroupDialog
 import com.example.ui.components.openTelegramLinkSafely
+import com.example.ui.components.openWebTelegramSearch
+import com.example.ui.components.shareLiveTelegramResult
 import com.example.ui.components.shareTelegramGroup
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.DiscoverScreen
@@ -100,6 +102,7 @@ fun MainAppShell(
 
     val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
     val filters by viewModel.filters.collectAsStateWithLifecycle()
+    val liveSearchState by viewModel.liveSearchState.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val approvedState by viewModel.approvedGroupsState.collectAsStateWithLifecycle()
     val filteredGroups by viewModel.filteredGroups.collectAsStateWithLifecycle()
@@ -239,13 +242,31 @@ fun MainAppShell(
                                 recentHistory = recentHistory,
                                 favoriteIds = favoriteIds,
                                 filters = filters,
+                                liveSearchState = liveSearchState,
+                                isBusy = isBusy,
                                 onQueryChange = viewModel::updateQuery,
                                 onSearchSubmit = viewModel::commitCurrentSearchToHistory,
+                                onSearchLiveTelegram = { viewModel.searchLiveTelegram() },
+                                onClearLiveSearch = viewModel::clearLiveSearch,
+                                onOpenLiveTelegram = { live ->
+                                    openTelegramLinkSafely(context, live.telegramLink)
+                                },
+                                onSaveLiveResult = viewModel::saveLiveResultToDirectory,
+                                onShareLiveResult = { live -> shareLiveTelegramResult(context, live) },
+                                onOpenWebFallback = { q -> openWebTelegramSearch(context, q) },
                                 onCategoryChange = viewModel::updateCategory,
                                 onCountryChange = viewModel::updateCountry,
                                 onSortChange = viewModel::updateSort,
-                                onApplyHistory = viewModel::applyHistoryEntry,
-                                onResetFilters = viewModel::resetFilters,
+                                onApplyHistory = { entry ->
+                                    viewModel.applyHistoryEntry(entry)
+                                    if (entry.query.trim().length >= 2) {
+                                        viewModel.searchLiveTelegram(entry.query)
+                                    }
+                                },
+                                onResetFilters = {
+                                    viewModel.resetFilters()
+                                    viewModel.clearLiveSearch()
+                                },
                                 onOpenFiltersSheet = { showFilterSheet = true },
                                 onGroupClick = { detailGroup = it },
                                 onOpenTelegram = { group ->
@@ -266,6 +287,9 @@ fun MainAppShell(
                                 onApplyHistory = { entry ->
                                     viewModel.applyHistoryEntry(entry)
                                     currentTab = AppTab.DISCOVER
+                                    if (entry.query.trim().length >= 2) {
+                                        viewModel.searchLiveTelegram(entry.query)
+                                    }
                                 },
                                 onDeleteHistoryEntry = viewModel::deleteHistoryEntry,
                                 onClearHistory = viewModel::clearAllHistory,
@@ -292,6 +316,7 @@ fun MainAppShell(
                                 },
                                 onEditGroup = { editTarget = it },
                                 onDeleteGroup = { deleteTarget = it },
+                                onVerifyLiveLink = viewModel::verifyLiveLink,
                             )
 
                             AppTab.ADMIN -> if (isAdmin) {
